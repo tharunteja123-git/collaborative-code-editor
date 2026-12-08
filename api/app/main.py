@@ -10,7 +10,7 @@ app = FastAPI(title="Collab Code Editor API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"], 
+    allow_origins=["http://localhost:5173", "https://collaborative-code-editor-git-main-tharun-tejas-projects.vercel.app/"], 
     allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
