@@ -1,4 +1,7 @@
-
+import os
+import shutil
+import subprocess
+import tempfile
 import time
 import docker
 from docker.errors import ContainerError, APIError, DockerException
@@ -78,8 +81,8 @@ def run_code(code: str, language: str) -> dict:
         err_logs = container.logs(stdout=False, stderr=True).decode("utf-8", errors="replace")
         stdout, stderr = logs, err_logs
 
-    except DockerException as e:
-        stderr = f"Sandbox execution unavailable (no Docker daemon): {e}"
+    except DockerException:
+        return _run_subprocess_fallback(code, language)
     except ContainerError as e:
         stderr = str(e)
     except APIError as e:
@@ -100,3 +103,81 @@ def run_code(code: str, language: str) -> dict:
         "timed_out": timed_out,
         "execution_time_ms": elapsed_ms,
     }
+
+def _run_subprocess_fallback(code: str, language: str) -> dict:
+    start = time.monotonic()
+
+    if language == "python":
+        binary = shutil.which("python3") or shutil.which("python")
+        filename = "main.py"
+        cmd = [binary, filename] if binary else None
+    elif language in ("javascript", "node"):
+        binary = shutil.which("node")
+        filename = "index.js"
+        cmd = [binary, filename] if binary else None
+    else:
+        return {
+            "stdout": "",
+            "stderr": f"Unsupported language: {language}",
+            "exit_code": None,
+            "timed_out": False,
+            "execution_time_ms": 0,
+        }
+
+    if not cmd:
+        return {
+            "stdout": "",
+            "stderr": f"Runtime not installed on host for '{language}'",
+            "exit_code": 1,
+            "timed_out": False,
+            "execution_time_ms": int((time.monotonic() - start) * 1000),
+        }
+
+    # Avoid passing secrets/environment variables from the server process
+    clean_env = {
+        key: val
+        for key, val in os.environ.items()
+        if key in ("PATH", "LANG", "LC_ALL", "TERM")
+    }
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        script_path = os.path.join(tmpdir, filename)
+        with open(script_path, "w", encoding="utf-8") as handle:
+            handle.write(code)
+
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=tmpdir,
+                env=clean_env,
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT_SECONDS,
+            )
+            elapsed_ms = int((time.monotonic() - start) * 1000)
+            return {
+                "stdout": proc.stdout,
+                "stderr": proc.stderr,
+                "exit_code": proc.returncode,
+                "timed_out": False,
+                "execution_time_ms": elapsed_ms,
+            }
+        except subprocess.TimeoutExpired as exc:
+            elapsed_ms = int((time.monotonic() - start) * 1000)
+            out = (
+                exc.stdout.decode("utf-8", errors="replace")
+                if isinstance(exc.stdout, bytes)
+                else (exc.stdout or "")
+            )
+            err = (
+                exc.stderr.decode("utf-8", errors="replace")
+                if isinstance(exc.stderr, bytes)
+                else (exc.stderr or "")
+            )
+            return {
+                "stdout": out,
+                "stderr": f"{err}\n[Execution timed out and was terminated]".strip(),
+                "exit_code": None,
+                "timed_out": True,
+                "execution_time_ms": elapsed_ms,
+            }
