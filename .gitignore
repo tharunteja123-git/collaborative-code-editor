@@ -41,3 +41,7 @@ dist/
 .DS_Store
 Thumbs.db
 
+
+*.tar.gz
+
+*.tar.gz
