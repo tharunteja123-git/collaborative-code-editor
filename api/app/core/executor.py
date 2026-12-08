@@ -1,12 +1,9 @@
 
 import time
 import docker
-from docker.errors import ContainerError, APIError
+from docker.errors import ContainerError, APIError, DockerException
 from docker.types import Ulimit
 
-client = docker.from_env()
-
-# One minimal image per language. Build these from /docker_images first.
 LANGUAGE_IMAGES = {
     "python": "collab-exec-python:latest",
     "javascript": "collab-exec-node:latest",
@@ -20,8 +17,17 @@ RUN_COMMANDS = {
 }
 
 MEMORY_LIMIT = "128m"
-CPU_QUOTA = 50000     # 0.5 CPU (CPU period default is 100000)
+CPU_QUOTA = 50000     
 TIMEOUT_SECONDS = 5
+
+_client = None
+
+
+def _get_docker_client():
+    global _client
+    if _client is None:
+        _client = docker.from_env()
+    return _client
 
 
 def run_code(code: str, language: str) -> dict:
@@ -45,6 +51,7 @@ def run_code(code: str, language: str) -> dict:
     exit_code = None
 
     try:
+        client = _get_docker_client()
         container = client.containers.run(
             image=image,
             command=command,
@@ -71,6 +78,8 @@ def run_code(code: str, language: str) -> dict:
         err_logs = container.logs(stdout=False, stderr=True).decode("utf-8", errors="replace")
         stdout, stderr = logs, err_logs
 
+    except DockerException as e:
+        stderr = f"Sandbox execution unavailable (no Docker daemon): {e}"
     except ContainerError as e:
         stderr = str(e)
     except APIError as e:
