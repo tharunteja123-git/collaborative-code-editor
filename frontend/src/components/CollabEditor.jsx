@@ -4,7 +4,7 @@ import { MonacoBinding } from "y-monaco";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 
-const SYNC_SERVER_URL = "ws://localhost:1234";
+const SYNC_SERVER_URL = import.meta.env.VITE_WS_URL || "ws://localhost:1234";
 
 const CURSOR_COLORS = ["#f87171", "#60a5fa", "#34d399", "#fbbf24", "#a78bfa", "#f472b6"];
 
@@ -25,7 +25,6 @@ export default function CollabEditor({ roomId, language = "python", userName = "
   useEffect(() => {
     if (!editorContainerRef.current) return;
 
-
     const editor = monaco.editor.create(editorContainerRef.current, {
       value: "",
       language,
@@ -44,7 +43,6 @@ export default function CollabEditor({ roomId, language = "python", userName = "
 
     provider.on("status", ({ status }) => setSyncStatus(status)); // "connected" | "disconnected"
 
-  
     provider.awareness.setLocalStateField("user", {
       name: userName,
       color: randomColor(),
@@ -63,7 +61,6 @@ export default function CollabEditor({ roomId, language = "python", userName = "
     );
     bindingRef.current = binding;
 
-  
     if (onReady) {
       onReady({ getValue: () => editor.getValue() });
     }
