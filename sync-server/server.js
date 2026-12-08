@@ -8,7 +8,7 @@ import http from "http";
 import { WebSocketServer } from "ws";
 import { setupWSConnection } from "@y/websocket-server/utils";
 
-const PORT = process.env.SYNC_PORT || 1234;
+const PORT = process.env.SYNC_PORT || process.env.PORT || 1234;
 
 const server = http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "text/plain" });
